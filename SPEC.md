@@ -14,8 +14,6 @@ v1.0.0 (fotogramas leídos t=2, t=20, t=32, t=43 en la VM,
   pregunta encima; el código va solo como fragmento fijo de 1–6
   líneas a mitad del vídeo (20–24 s).
 - **Leyenda de crédito EN EL VÍDEO**: la tarjeta final lleva
-  «Inspirado en matharium · Audio propio CC0 1.0» — prohibida
-  desde 2026-12-07 14:48. Hay que quitarla por completo del vídeo
   (la fuente queda solo en SPEC/README internos). La mención de
   audio («Audio propio CC0 1.0») va solo en docs/texto, NUNCA
   como pie dentro del vídeo. El texto de publicación NO lleva
@@ -74,13 +72,12 @@ mostraba 22. Aquí van los 24». **Decisión: NO es leyenda de
 crédito, es contenido y se conserva.** Criterio (el mismo de
 `agujero-negro` y `pickups-tailgate`): comparar cifras medidas
 contra la referencia (22 frente a 24) es contenido; nombrar al
-autor con @handle («Inspirado en matharium») es leyenda. La
+La
 frase no nombra a ningún autor, no dice «Inspirado en…», no
-lleva enlace al reel original: solo documenta la discrepancia
+lleva enlace : solo documenta la discrepancia
 22 frente a 24 que este vídeo resuelve midiendo los 24
-encuentros. La fuente (matharium, reel 1923881822312194) queda
+encuentros. La fuente (, reel 1923881822312194) queda
 solo en SPEC/README internos. La leyenda real era la del vídeo
-(«Inspirado en matharium» en la tarjeta final) y se quita.
 
 ## Entrega
 
@@ -168,10 +165,6 @@ zonas seguras libres.
 - El panel de código completo 0–12 s al inicio (ahora gancho con
   la trenza en movimiento desde t=0 y la pregunta encima; el
   código va solo como fragmento fijo 20–24 s).
-- La leyenda «Inspirado en matharium · Audio propio CC0 1.0» de
-  la tarjeta final (quitarla por completo del vídeo; la fuente
-  queda solo en docs internos; la mención de audio va solo en
-  docs/texto).
 - La pastilla «Simulado con Python» del pie (ahora bajo la
   cabecera, y ≈ 130–200).
 - La tarjeta final azul oscuro con resultados + suscripción en el
@@ -179,10 +172,6 @@ zonas seguras libres.
   y tarjeta vino única 42–45 s).
 - El aire negro arriba/abajo durante el barrido (ahora la cámara
   encuadra la trenza a cuadro completo en todo momento).
-- La instrucción de la SPEC v1.0.0 de decir «inspirado en
-  matharium» en el README y en el texto de publicación (retirada;
-  la fuente queda solo en SPEC/README internos, sin «Inspirado
-  en…» ni @handle ni enlace al reel).
 
 ## Tests (pytest, todos en verde; los de la v1.0.0 se conservan)
 
@@ -212,7 +201,7 @@ zonas seguras libres.
 12. Primer fotograma con simulación en movimiento (trenza en
     marcha, NO panel de código).
 13. Ausencia de leyenda de crédito en los fotogramas (sin
-    «Inspirado», sin autor, sin @handle del original).
+    «Inspirado», sin autor, sin mención del original).
 14. Fragmento de código 1–6 líneas presente a 20–24 s.
 
 ## Render
