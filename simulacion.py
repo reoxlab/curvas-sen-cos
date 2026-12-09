@@ -18,9 +18,8 @@ from scipy.interpolate import PchipInterpolator
 from scipy.optimize import brentq
 
 
-DURACION_CODIGO_S = 12.0
-DURACION_BARRIDO_S = 28.0
-DURACION_BRECHA_S = 2.0
+DURACION_BARRIDO_S = 36.0
+DURACION_VEREDICTO_S = 6.0
 DURACION_FINAL_S = 3.0
 DURACION_VIDEO_S = 45.0
 FPS_SIMULACION = 30
@@ -32,14 +31,14 @@ X_ENCUENTRO_23 = math.pi / 4.0 + (NUM_ENCUENTROS - 1) * math.pi
 INV_RAIZ2 = 1.0 / math.sqrt(2.0)
 RAIZ2 = math.sqrt(2.0)
 
-# Ventana temporal de disparo de los 24 encuentros dentro de la fase de barrido (28,0 s):
-# el primer cruce cae a los 4,50 s («on the drop» en t_vídeo = 16,50 s) y los intervalos
-# decrecen de forma monótona desde 1,40 s (42 cuadros) hasta 0,267 s (8 cuadros).
-CUADRO_PRIMER_ENCUENTRO = 135
+# Ventana temporal de disparo de los 24 encuentros dentro de la fase de simulación (0–36 s):
+# el primer cruce cae a los 5,00 s («on the drop» dentro de Referencia 3–10 s) y los
+# intervalos decrecen de forma monótona hasta 0,267 s (8 cuadros) en met 24 (t = 33,40 s).
+CUADRO_PRIMER_ENCUENTRO = 150
 DELTAS_CUADROS_ENCUENTROS = (
-    42, 42, 42, 42, 41, 40, 39, 38,
-    37, 36, 34, 33, 31, 29, 27, 25,
-    23, 21, 18, 16, 13, 11, 8,
+    70, 66, 62, 58, 55, 52, 49, 46,
+    43, 40, 38, 36, 34, 32, 30, 28,
+    25, 22, 19, 16, 13, 10, 8,
 )
 
 
@@ -168,6 +167,22 @@ def derivada_cos(x: np.ndarray | float) -> np.ndarray | float:
         Derivada no negativa en [0, 2]; es nula solo cuando sin(x) = -1.
     """
     return 1.0 + np.sin(x)
+
+
+def brecha_y_cruce(x: float, k: int) -> tuple[float, float]:
+    """Evalúa la brecha instantánea y la abscisa del k-ésimo encuentro.
+
+    Parámetros:
+        x: Abscisa actual en radianes.
+        k: Índice entero del encuentro (0..23).
+
+    Devuelve:
+        Tupla (brecha, x_k) con sin(x) - cos(x) y π/4 + kπ.
+    """
+    # sin x - cos x = √2·sin(x - π/4)
+    brecha = math.sin(x) - math.cos(x)
+    x_k = math.pi / 4.0 + k * math.pi
+    return brecha, x_k
 
 
 def brecha_curvas(x: np.ndarray | float) -> np.ndarray | float:
@@ -335,7 +350,7 @@ def calcular_encuentros(
                 rama=rama,
                 tiempo_barrido_s=t_barrido,
                 cuadro_barrido=cuadro_b,
-                tiempo_video_s=DURACION_CODIGO_S + t_barrido,
+                tiempo_video_s=t_barrido,
             )
         )
     return encuentros
@@ -368,65 +383,52 @@ def _s_inicial_centrado(tabla: TablaArco) -> float:
     return s_pre
 
 
+def inicio_trazo_centrado(tabla: TablaArco | None = None) -> tuple[float, float]:
+    """Devuelve las abscisas iniciales (x1_ini, x2_ini) del rastro en x_medio = -π/4.
+
+    Parámetros:
+        tabla: TablaArco precalculada opcional; si es None se construye al vuelo.
+
+    Devuelve:
+        Tupla (x1_ini, x2_ini) sobre y = x - sin(x) e y = x - cos(x) para s = -s_pre.
+    """
+    if tabla is None:
+        tabla = construir_tabla_arco()
+    s_pre = _s_inicial_centrado(tabla)
+    inv_x1 = PchipInterpolator(tabla.s_sen, tabla.xs)
+    inv_x2 = PchipInterpolator(tabla.s_cos, tabla.xs)
+    return float(inv_x1(-s_pre)), float(inv_x2(-s_pre))
+
+
 def _curva_camara(
     t_barrido: float,
     x_mid: float,
     y_mid: float,
 ) -> tuple[tuple[float, float], tuple[float, float]]:
-    """Calcula la ventana cartesiana (xlim, ylim) con paneo diagonal y zoom out.
+    """Calcula la ventana cartesiana (xlim, ylim) llenando el cuadro 9:16 sin aire vacío.
 
-    La ventana horizontal arranca en ~3,2 unidades centrada cerca de (-π/4, -π/4)
-    y se abre de forma suave hasta ~76,8 unidades para mostrar la trenza completa
-    desde x ≈ -1,1 hasta x ≈ 73,8 manteniendo la relación de aspecto del lienzo.
+    Sigue a las cabezas en diagonal y se aleja de forma continua desde ~3,4 hasta
+    ~81,6 unidades de ancho horizontal, ajustando ymin y ymax al rango real de la
+    trenza visible para eliminar franjas negras vacías arriba y abajo.
 
     Parámetros:
-        t_barrido: Tiempo transcurrido dentro del barrido en [0, 28,0] s.
+        t_barrido: Tiempo transcurrido dentro del barrido en [0, 36,0) s.
         x_mid: Abscisa media actual de las dos cabezas.
         y_mid: Ordenada media actual de las dos cabezas.
 
     Devuelve:
         Tupla ((xmin, xmax), (ymin, ymax)) para configurar los ejes del gráfico.
     """
-    # Relación alto / ancho del área útil de dibujo (en ejes 9:16 [0.04, 0.06, 0.92, 0.80]).
-    aspecto_yx = (0.80 * 1920.0) / (0.92 * 1080.0)
-    u = float(np.clip(t_barrido / DURACION_BARRIDO_S, 0.0, 1.0))
+    u = float(np.clip(t_barrido / 34.0, 0.0, 1.0))
+    u_suave = u * u * (3.0 - 2.0 * u)
 
-    # Zoom exponencial suave de ~3,2 a ~77,5 unidades horizontales.
-    w_ini = 3.2
-    w_fin = 77.5
-    # Mezcla suave para mantener encuadre cerrado al inicio y abrir rápido en la fase acelerada.
-    u_zoom = u**1.45
-    ancho_x = w_ini * ((w_fin / w_ini) ** u_zoom)
-    alto_y = ancho_x * aspecto_yx
+    xmin = -1.75 - 0.45 * u_suave
+    xmax = max(1.65, x_mid + 1.45 + 0.055 * max(x_mid - xmin, 0.0))
 
-    # Mantiene el borde izquierdo cerca de -2,2 cuando la ventana ya supera el origen.
-    x_centro_seguimiento = x_mid + 0.06 * ancho_x
-    x_min_deseado = x_centro_seguimiento - 0.50 * ancho_x
-    x_min_anclado = -2.2
-    peso_ancla = float(np.clip((ancho_x - 5.5) / 14.0, 0.0, 1.0))
-    peso_ancla = peso_ancla * peso_ancla * (3.0 - 2.0 * peso_ancla)
-
-    if x_min_deseado < x_min_anclado:
-        xmin = x_min_deseado
-    else:
-        xmin = (1.0 - peso_ancla) * x_min_deseado + peso_ancla * x_min_anclado
-
-    # En la fase final garantiza que toda la trenza (x ≈ -1,1 a 73,8) quede dentro.
-    if xmin + ancho_x < x_mid + 1.0:
-        xmin = x_mid + 1.0 - ancho_x
-    xmax = xmin + ancho_x
-
-    # En vertical mantiene las cabezas centradas al inicio y deja aire arriba al alejar.
-    y_centro_seguimiento = y_mid + 0.03 * alto_y
-    ymin_seguimiento = y_centro_seguimiento - 0.50 * alto_y
-    ymin_final = -20.0
-    u_fin = float(np.clip((u - 0.55) / 0.45, 0.0, 1.0))
-    u_fin = u_fin * u_fin * (3.0 - 2.0 * u_fin)
-    ymin = (1.0 - u_fin) * ymin_seguimiento + u_fin * ymin_final
-    margen_sup = 0.18 * alto_y
-    if ymin + alto_y < y_mid + margen_sup:
-        ymin = y_mid + margen_sup - alto_y
-    ymax = ymin + alto_y
+    ymin = -2.45 - 1.35 * u_suave
+    # Usa x_mid + margen para que ymax crezca de forma suave y monótona sin oscilación.
+    y_ref = max(x_mid, y_mid)
+    ymax = max(2.15, y_ref + 2.35 + 0.140 * max(y_ref - ymin, 0.0))
     return (xmin, xmax), (ymin, ymax)
 
 
@@ -461,14 +463,14 @@ def trayectoria_barrido(
     # Longitud de arco acumulada exacta en cada cruce x_k = π/4 + kπ (alterna L_par y L_impar).
     xs_enc = X_ENCUENTRO_0 + np.arange(NUM_ENCUENTROS, dtype=np.float64) * math.pi
     s_enc = fwd_s1(xs_enc)
-    s_fin = float(s_enc[-1]) + 0.85
+    s_fin = float(s_enc[-1]) + 1.0
 
-    # Nodos temporales con apoyos intermedios antes del «drop» para arranque suave sin velocidad nula.
+    # Nodos temporales desde -0,82·s_pre en t=0 para que el rastro ya arranque en movimiento.
     t0 = taus_enc[0]
     taus_nodos = np.concatenate([[0.0, 0.35 * t0, 0.70 * t0], taus_enc, [DURACION_BARRIDO_S]])
     s_nodos = np.concatenate(
         [
-            [-s_pre, -0.76 * s_pre, -0.44 * s_pre],
+            [-0.82 * s_pre, -0.58 * s_pre, -0.30 * s_pre],
             s_enc,
             [s_fin],
         ]
@@ -514,7 +516,7 @@ def trayectoria_barrido(
             EstadoBarrido(
                 cuadro_barrido=i,
                 t_barrido_s=float(t_cuadros[i]),
-                t_video_s=DURACION_CODIGO_S + float(t_cuadros[i]),
+                t_video_s=float(t_cuadros[i]),
                 s_actual=float(s_cuadros[i]),
                 x1=x1,
                 y1=y1,

@@ -14,11 +14,9 @@ En nuestra simulación verificada en Python:
 - Encuentro 24 ($k = 23$): $x = \mathbf{73{,}0420}$, $y = 73{,}7491$.
 - Cociente medido de velocidades por longitud de arco $v_1 / v_2 = 1{,}0000$ en todo el barrido.
 
-**Nota de transparencia (22 vs 24):** el reel original de matharium dura solo 15 s y muestra 22 encuentros completos (deteniéndose justo antes del 23 en $x \approx 69{,}9$), aunque su pie habla de 24 encuentros; en nuestra versión de 45 s mostramos los **24 encuentros completos del pie**, hasta $x \approx 73{,}04$.
+El pie del original decía 24; el vídeo solo mostraba 22 (deteniéndose justo antes del 23 en $x \approx 69{,}9$). Aquí van los **24 encuentros completos**, hasta $x \approx 73{,}04$.
 
 Simulado íntegramente en Python (`simulacion.py` + `render.py` con Matplotlib/Pillow/FFmpeg) y música propia sintetizada en Python bajo dominio público (CC0 1.0), sincronizada con cada uno de los 24 cruces.
-
-Inspirado en matharium («Two curves, y = x − sin x and y = x − cos x»): https://www.facebook.com/reel/1923881822312194
 
 Reox Lab · @reoxlab
 

@@ -1,4 +1,4 @@
-"""Pruebas matemáticas, de longitud de arco, documentales y audiovisuales."""
+"""Pruebas matemáticas, de longitud de arco, documentales y audiovisuales v1.1.0."""
 
 from __future__ import annotations
 
@@ -11,9 +11,9 @@ import subprocess
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
+from render import CAJA_EJES_SIMULACION
 from simulacion import (
     DURACION_BARRIDO_S,
-    DURACION_CODIGO_S,
     DURACION_VIDEO_S,
     FPS_SIMULACION,
     INV_RAIZ2,
@@ -21,6 +21,7 @@ from simulacion import (
     RAIZ2,
     X_SEPARACION_MAX,
     brecha_curvas,
+    brecha_y_cruce,
     calcular_encuentros,
     curva_cos,
     curva_sen,
@@ -32,10 +33,11 @@ from simulacion import (
 
 
 BASE = Path(__file__).resolve().parents[1]
-RUTA_VIDEO = BASE / "video/curvas-sen-cos-9x16-v100.mp4"
+RUTA_VIDEO = BASE / "video/curvas-sen-cos-9x16-v110.mp4"
 RUTA_LOGO = BASE / "assets/logo-v2.png"
 FUENTE_SANS = "/usr/share/matplotlib/mpl-data/fonts/ttf/DejaVuSans.ttf"
 FUENTE_NEGRITA = "/usr/share/matplotlib/mpl-data/fonts/ttf/DejaVuSans-Bold.ttf"
+FUENTE_MONO_NEGRITA = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf"
 
 
 def _extraer_fotograma_rgb(ruta_video: Path, instante_s: float) -> np.ndarray:
@@ -107,7 +109,7 @@ def _correlacion_normalizada_max(
 
 
 def _plantilla_texto(
-    texto: str, tamano_px: int, negrita: bool = False
+    texto: str, tamano_px: int, negrita: bool = False, mono: bool = False
 ) -> np.ndarray:
     """Rasteriza una cadena de texto como plantilla de luminancia para buscarla en cuadros.
 
@@ -115,13 +117,19 @@ def _plantilla_texto(
         texto: Cadena exacta a buscar.
         tamano_px: Altura nominal de la tipografía en píxeles.
         negrita: Usa DejaVuSans-Bold cuando es True.
+        mono: Usa DejaVuSansMono-Bold cuando es True.
 
     Devuelve:
         Arreglo 2D float64 recortado al rectángulo mínimo no nulo del texto.
     """
-    ruta_f = FUENTE_NEGRITA if negrita else FUENTE_SANS
+    if mono:
+        ruta_f = FUENTE_MONO_NEGRITA
+    elif negrita:
+        ruta_f = FUENTE_NEGRITA
+    else:
+        ruta_f = FUENTE_SANS
     fuente = ImageFont.truetype(ruta_f, tamano_px)
-    lienzo = Image.new("L", (950, 180), 0)
+    lienzo = Image.new("L", (1040, 220), 0)
     dib = ImageDraw.Draw(lienzo)
     dib.text((16, 16), texto, fill=255, font=fuente)
     caja = lienzo.getbbox()
@@ -134,6 +142,7 @@ def _max_ncc_multiescala(
     texto: str,
     tamanos: tuple[int, ...],
     negrita: bool = False,
+    mono: bool = False,
 ) -> float:
     """Evalúa la máxima correlación normalizada de un texto en varias escalas.
 
@@ -142,13 +151,14 @@ def _max_ncc_multiescala(
         texto: Cadena objetivo a detectar.
         tamanos: Tupla de tamaños en píxeles a probar.
         negrita: Indica si el texto usa variante en negrita.
+        mono: Indica si el texto usa tipografía monoespaciada.
 
     Devuelve:
         Mayor coeficiente de correlación hallado entre las escalas probadas.
     """
     mejor = -1.0
     for tam in tamanos:
-        tpl = _plantilla_texto(texto, tam, negrita=negrita)
+        tpl = _plantilla_texto(texto, tam, negrita=negrita, mono=mono)
         if tpl.shape[0] < region.shape[0] and tpl.shape[1] < region.shape[1]:
             mejor = max(mejor, _correlacion_normalizada_max(region, tpl))
     return mejor
@@ -164,6 +174,9 @@ def test_1_hay_24_encuentros_en_pi_cuartos_mas_k_pi() -> None:
         assert enc.numero == k + 1
         assert math.isclose(enc.x, esperado, abs_tol=0.01)
         assert math.isclose(float(brecha_curvas(enc.x)), 0.0, abs_tol=1e-12)
+        b_aux, xk_aux = brecha_y_cruce(enc.x, k)
+        assert math.isclose(b_aux, 0.0, abs_tol=1e-12)
+        assert math.isclose(xk_aux, esperado, abs_tol=1e-12)
 
 
 def test_2_encuentros_23_y_24_exactos() -> None:
@@ -230,11 +243,14 @@ def test_7_contador_llega_a_met_24() -> None:
     assert estados[-1].encuentros_visibles == 24
 
     assert RUTA_VIDEO.exists(), f"Falta el vídeo: {RUTA_VIDEO}"
-    for t in (39.6, 41.0):
+    for t, zona_slices in (
+        (34.5, (slice(360, 560), slice(700, 1020))),
+        (39.0, (slice(360, 560), slice(680, 1020))),
+    ):
         frame = _extraer_fotograma_rgb(RUTA_VIDEO, t)
         lum = np.dot(frame[..., :3].astype(np.float64), [0.299, 0.587, 0.114])
         ncc = _max_ncc_multiescala(
-            lum[230:430, 740:1060],
+            lum[zona_slices],
             "met 24",
             (32, 34, 36, 38, 40, 42),
             negrita=True,
@@ -244,19 +260,17 @@ def test_7_contador_llega_a_met_24() -> None:
 
 def test_8_no_se_dibujan_rectas_auxiliares_y_eq_x_ni_desplazadas() -> None:
     """Test 8: no se dibujan las rectas y = x ni y = x ± 1/√2 en la gráfica."""
-    # Comprueba mediante los píxeles decodificados del vídeo que dichas rectas no están trazadas.
     assert RUTA_VIDEO.exists()
     estados = trayectoria_barrido(fps=FPS_SIMULACION)
-    t_prueba = 25.0
-    cuadro_b = int(round((t_prueba - DURACION_CODIGO_S) * FPS_SIMULACION))
+    t_prueba = 18.0
+    cuadro_b = int(round(t_prueba * FPS_SIMULACION))
     est = estados[cuadro_b]
     xmin, xmax = est.ventana_x
     ymin, ymax = est.ventana_y
 
     frame = _extraer_fotograma_rgb(RUTA_VIDEO, t_prueba)
+    left, bottom, width, height = CAJA_EJES_SIMULACION
 
-    # Muestrea puntos sobre y = x y sobre la rama opuesta al cruce en x_k = π/4 + kπ visibles,
-    # donde ninguna de las dos curvas pasa cerca (distancia vertical >= 0,707 u).
     puntos_prohibidos: list[tuple[float, float]] = []
     for k in range(est.encuentros_visibles):
         xk = math.pi / 4.0 + k * math.pi
@@ -267,11 +281,10 @@ def test_8_no_se_dibujan_rectas_auxiliares_y_eq_x_ni_desplazadas() -> None:
 
     assert len(puntos_prohibidos) >= 4
     for x_val, y_val in puntos_prohibidos:
-        col = int(round((0.040 + 0.920 * (x_val - xmin) / (xmax - xmin)) * 1080))
-        y_from_bottom = (0.060 + 0.800 * (y_val - ymin) / (ymax - ymin)) * 1920
+        col = int(round((left + width * (x_val - xmin) / (xmax - xmin)) * 1080))
+        y_from_bottom = (bottom + height * (y_val - ymin) / (ymax - ymin)) * 1920
         fila = int(round(1920 - y_from_bottom))
         parche = frame[fila - 3 : fila + 4, col - 3 : col + 4]
-        # El fondo es #0B0B0B (11, 11, 11); una recta dibujada elevaría la mediana > 50.
         assert float(np.median(parche)) < 35.0, (
             f"Posible recta auxiliar detectada en ({x_val:.2f}, {y_val:.2f}), mediana={np.median(parche)}"
         )
@@ -330,69 +343,158 @@ def test_9_video_formato_duracion_y_audio_real() -> None:
     assert rms > 0.02
 
 
-def test_10_simulado_con_python_y_logo_v2_en_fotogramas() -> None:
-    """Test 10: «Simulado con Python» y el logo v2 están presentes en los fotogramas por imagen."""
+def test_10_simulado_con_python_bajo_cabecera_y_logo_v2() -> None:
+    """Test 10: «Simulado con Python» bajo cabecera (y ≈ 130–200, nunca en pie) y logo v2."""
     assert RUTA_VIDEO.exists()
     assert RUTA_LOGO.exists()
     logo_img = (
         Image.open(RUTA_LOGO)
         .convert("L")
-        .resize((160, 160), Image.Resampling.LANCZOS)
+        .resize((75, 75), Image.Resampling.LANCZOS)
     )
     tpl_logo = np.asarray(logo_img, dtype=np.float64)
 
-    for t in (4.0, 16.5, 28.0, 41.0, 43.5):
+    for t in (0.0, 5.0, 14.0, 22.0, 34.5, 39.0):
         frame = _extraer_fotograma_rgb(RUTA_VIDEO, t)
         lum = np.dot(frame[..., :3].astype(np.float64), [0.299, 0.587, 0.114])
 
-        zona_logo = lum[20:265, 15:265]
+        zona_logo = lum[20:140, 20:150]
         ncc_logo = _correlacion_normalizada_max(zona_logo, tpl_logo)
-        assert ncc_logo > 0.70, f"Logo v2 no detectado en t={t}s (ncc={ncc_logo:.3f})"
+        assert ncc_logo > 0.65, f"Logo v2 no detectado en cabecera t={t}s (ncc={ncc_logo:.3f})"
 
-        zona_pie = lum[1810:1915, 220:860]
+        zona_pastilla = lum[125:205, 30:420]
+        ncc_pastilla = _max_ncc_multiescala(
+            zona_pastilla, "Simulado con Python", (18, 20, 22, 24), negrita=True
+        )
+        assert ncc_pastilla > 0.70, (
+            f"Falta pastilla bajo cabecera en t={t}s (ncc={ncc_pastilla:.3f})"
+        )
+
+        zona_pie = lum[1740:1915, 100:980]
         ncc_pie = _max_ncc_multiescala(
-            zona_pie, "Simulado con Python", (24, 26, 28, 30, 32), negrita=True
+            zona_pie, "Simulado con Python", (18, 22, 26, 30), negrita=True
         )
-        assert ncc_pie > 0.65, f"'Simulado con Python' no detectado en t={t}s (ncc={ncc_pie:.3f})"
+        assert ncc_pie < 0.40, (
+            f"Apareció 'Simulado con Python' en el pie en t={t}s (ncc={ncc_pie:.3f})"
+        )
 
 
-def test_11_tarjeta_suscripcion_solo_ultimos_3_segundos() -> None:
-    """Test 11: la tarjeta de suscripción aparece únicamente en los últimos 3 s (t >= 42,0 s)."""
+def test_11_veredicto_y_tarjeta_vino_final_solo_ultimos_3_segundos() -> None:
+    """Test 11: veredicto en 36–42 s y tarjeta final vino #80001E solo en 42–45 s."""
     assert RUTA_VIDEO.exists()
-    for t_antes in (6.0, 20.0, 35.0, 41.0, 41.8):
+    for t_antes in (6.0, 22.0, 39.0, 41.5):
         frame = _extraer_fotograma_rgb(RUTA_VIDEO, t_antes)
+        borde_sup = frame[10:60, 10:1070].mean(axis=(0, 1))
+        assert not (borde_sup[0] > 95 and borde_sup[1] < 25 and borde_sup[2] < 45), (
+            f"Apareció fondo vino antes de 42 s en t={t_antes}s"
+        )
         lum = np.dot(frame[..., :3].astype(np.float64), [0.299, 0.587, 0.114])
-        ncc_reox = _max_ncc_multiescala(
-            lum[1250:1820, :], "@reoxlab", (40, 44, 48, 52), negrita=True
+        ncc_sub = _max_ncc_multiescala(
+            lum[600:1600, :], "¡Suscríbete!", (56, 62, 66, 72), negrita=True
         )
-        ncc_lema = _max_ncc_multiescala(
-            lum[1250:1820, :],
-            "Ciencia y tecnología sin humo",
-            (31, 32, 33, 34, 35),
-            negrita=True,
-        )
-        assert ncc_reox < 0.45, f"Apareció '@reoxlab' antes de 42 s en t={t_antes}s"
-        assert ncc_lema < 0.45, f"Apareció el lema antes de 42 s en t={t_antes}s"
+        assert ncc_sub < 0.45, f"Apareció '¡Suscríbete!' antes de 42 s en t={t_antes}s"
+
+    # En el veredicto (t=39,0 s) aparece 'Veredicto: 24 encuentros' y '1,414214'.
+    f_ver = _extraer_fotograma_rgb(RUTA_VIDEO, 39.0)
+    lum_ver = np.dot(f_ver[..., :3].astype(np.float64), [0.299, 0.587, 0.114])
+    ncc_ver = _max_ncc_multiescala(
+        lum_ver[200:315, 40:1040],
+        "Veredicto: 24 encuentros",
+        (30, 32, 33, 34, 36),
+        negrita=True,
+    )
+    ncc_sep = _max_ncc_multiescala(
+        lum_ver[1100:1420, 150:930],
+        "1,414214",
+        (58, 62, 66, 70, 74),
+        mono=True,
+    )
+    assert ncc_ver > 0.72, f"Falta encabezado de veredicto en t=39 s (ncc={ncc_ver:.3f})"
+    assert ncc_sep > 0.78, f"Falta cifra '1,414214' en t=39 s (ncc={ncc_sep:.3f})"
 
     for t_final in (42.5, 43.5, 44.5):
         frame = _extraer_fotograma_rgb(RUTA_VIDEO, t_final)
+        borde = frame[40:120, 40:1040].mean(axis=(0, 1))
+        assert 105 <= borde[0] <= 150 and borde[1] < 20 and 15 <= borde[2] <= 45, (
+            f"Fondo vino #80001E ausente en t={t_final}s: RGB={borde}"
+        )
         lum = np.dot(frame[..., :3].astype(np.float64), [0.299, 0.587, 0.114])
-        zona_sub = lum[1260:1810, 240:1030]
-        ncc_reox = _max_ncc_multiescala(
-            zona_sub, "@reoxlab", (42, 46, 48, 50), negrita=True
+        ncc_sus = _max_ncc_multiescala(
+            lum[750:1050, :], "¡Suscríbete!", (58, 62, 66, 70), negrita=True
         )
         ncc_lema = _max_ncc_multiescala(
-            zona_sub,
-            "Ciencia y tecnología sin humo",
-            (31, 32, 33, 34, 35),
-            negrita=True,
+            lum[950:1250, :], "Ciencia y tecnología", (46, 48, 50, 52, 54), negrita=True
         )
-        assert ncc_reox > 0.65, f"No se detectó '@reoxlab' en t={t_final}s (ncc={ncc_reox:.3f})"
-        assert ncc_lema > 0.65, f"No se detectó el lema en t={t_final}s (ncc={ncc_lema:.3f})"
+        ncc_reox = _max_ncc_multiescala(
+            lum[1300:1550, :], "@reoxlab", (42, 46, 50, 54), negrita=True
+        )
+        assert ncc_sus > 0.65, f"Falta '¡Suscríbete!' en t={t_final}s (ncc={ncc_sus:.3f})"
+        assert ncc_lema > 0.65, f"Falta lema en t={t_final}s (ncc={ncc_lema:.3f})"
+        assert ncc_reox > 0.65, f"Falta '@reoxlab' en t={t_final}s (ncc={ncc_reox:.3f})"
 
 
-def test_12_propiedades_analiticas_y_docstrings_en_espanol() -> None:
-    """Verifica monotonía, acotación |y - x| <= 1, desfase π/2 y docstrings en español."""
+def test_12_primer_fotograma_trenza_en_movimiento_sin_panel_codigo() -> None:
+    """Test 12: primer fotograma con simulación en movimiento (trenza en marcha, no código)."""
+    assert RUTA_VIDEO.exists()
+    f_t0 = _extraer_fotograma_rgb(RUTA_VIDEO, 0.0)
+    lum_t0 = np.dot(f_t0[..., :3].astype(np.float64), [0.299, 0.587, 0.114])
+
+    ncc_preg = _max_ncc_multiescala(
+        lum_t0[200:310, 40:1040],
+        "¿Cuántas veces se encuentran dos curvas?",
+        (24, 26, 28, 30, 32),
+        negrita=True,
+    )
+    assert ncc_preg > 0.68, f"Falta la pregunta gancho en t=0 (ncc={ncc_preg:.3f})"
+
+    zona_graf = f_t0[450:1550, 80:1000]
+    menta = (zona_graf[..., 1] > 150) & (zona_graf[..., 2] > 140) & (zona_graf[..., 0] < 160)
+    coral = (zona_graf[..., 0] > 180) & (zona_graf[..., 1] > 85) & (zona_graf[..., 2] < 130)
+    assert int(np.sum(menta)) >= 40, "Falta la curva verde menta en movimiento en t=0"
+    assert int(np.sum(coral)) >= 40, "Falta la curva coral en movimiento en t=0"
+
+    ncc_cod_t0 = _max_ncc_multiescala(
+        lum_t0[600:1300, 60:1020],
+        "brecha = math.sin(x) - math.cos(x)",
+        (22, 26, 28, 32),
+        mono=True,
+    )
+    assert ncc_cod_t0 < 0.45, f"Apareció código en t=0 (ncc={ncc_cod_t0:.3f})"
+
+
+def test_13_ausencia_de_leyenda_de_credito_en_fotogramas() -> None:
+    """Test 13: ausencia total de leyenda de crédito o mención de audio en el vídeo."""
+    assert RUTA_VIDEO.exists()
+    for t_chk in (0.0, 22.0, 39.0, 43.5):
+        frame = _extraer_fotograma_rgb(RUTA_VIDEO, t_chk)
+        lum = np.dot(frame[..., :3].astype(np.float64), [0.299, 0.587, 0.114])
+        for prohibido in ("Inspirado en matharium", "matharium", "@matharium", "Audio propio CC0 1.0"):
+            ncc_proh = _max_ncc_multiescala(
+                lum[1200:1900, :], prohibido, (18, 21, 24, 28), negrita=False
+            )
+            assert ncc_proh < 0.50, (
+                f"Leyenda prohibida '{prohibido}' detectada en t={t_chk}s (ncc={ncc_proh:.3f})"
+            )
+
+    for ruta_prohibida in (BASE / "render.py", BASE / "README.md", BASE / "docs/publicacion.md"):
+        texto = ruta_prohibida.read_text(encoding="utf-8").lower()
+        assert "matharium" not in texto, f"Aparece 'matharium' en {ruta_prohibida.name}"
+        assert "inspirado en" not in texto, f"Aparece 'inspirado en' en {ruta_prohibida.name}"
+
+
+def test_14_fragmento_codigo_y_propiedades_analiticas_y_docstrings() -> None:
+    """Test 14: fragmento de código 1–6 líneas a 20–24 s, monotonía y docstrings en español."""
+    assert RUTA_VIDEO.exists()
+    f_t22 = _extraer_fotograma_rgb(RUTA_VIDEO, 22.0)
+    lum_t22 = np.dot(f_t22[..., :3].astype(np.float64), [0.299, 0.587, 0.114])
+    ncc_cod = _max_ncc_multiescala(
+        lum_t22[700:1200, 70:1010],
+        "brecha = math.sin(x) - math.cos(x)",
+        (24, 26, 28, 30, 32),
+        mono=True,
+    )
+    assert ncc_cod > 0.70, f"Falta fragmento de código en t=22 s (ncc={ncc_cod:.3f})"
+
     prop = verificar_monotonia_y_acotacion()
     assert prop["min_derivada_sen"] >= -1e-12
     assert prop["min_derivada_cos"] >= -1e-12

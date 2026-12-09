@@ -176,11 +176,11 @@ def generar_musica_cc0(
 ) -> Path:
     """Sintetiza la banda sonora completa de 45,0 s en formato WAV estéreo CC0 1.0.
 
-    Estructura musical alineada con las fases del vídeo:
-      - 0,0–12,0 s (código): colchones cálidos en Re menor/Fa mayor y arpegio suave.
-      - 12,0–16,5 s (tensión previa): pulsos crecientes hacia el primer encuentro.
-      - 16,5–39,5 s (24 encuentros): «drop» en met 1 y pulso + campana en cada cruce.
-      - 40,0–45,0 s (brecha y cierre): acorde resolutivo sostenido hasta el silencio.
+    Estructura musical alineada con el esqueleto maestro v1.1.0 de 7 escenas:
+      - 0,0–5,0 s (gancho y aproximación): colchones en Re menor y pulso creciente hacia met 1.
+      - 5,0–33,4 s (24 encuentros): «drop» en met 1 (x = π/4) y pulso + campana en cada cruce.
+      - 33,4–42,0 s (trenza completa y veredicto): cierre armónico y campanas resolutivas.
+      - 42,0–45,0 s (tarjeta final vino): acorde sostenido con fundido limpio al silencio.
 
     Parámetros:
         ruta_wav: Ruta destino del archivo WAV PCM de 16 bits.
@@ -200,33 +200,34 @@ def generar_musica_cc0(
 
     # Progresión armónica original (Re menor -> Sib maj7 -> Fa maj7 -> Do add9).
     acordes = [
-        (0.0, 4.2, (-19, -7, -2, 2, 5), 0.22),
-        (4.0, 4.2, (-23, -11, -2, 2, 5), 0.22),
-        (8.0, 4.2, (-16, -4, 0, 5, 9), 0.22),
-        (12.0, 4.6, (-21, -9, -2, 3, 7), 0.24),
-        (16.5, 6.2, (-19, -7, -2, 2, 5, 9), 0.28),
-        (22.5, 6.0, (-23, -11, -4, 2, 5, 10), 0.28),
-        (28.5, 6.0, (-16, -4, 0, 5, 9, 12), 0.29),
-        (34.5, 5.6, (-21, -9, -2, 3, 7, 10), 0.30),
-        (40.0, 5.0, (-19, -7, -2, 2, 5, 9), 0.25),
+        (0.0, 5.2, (-19, -7, -2, 2, 5), 0.24),
+        (5.0, 5.4, (-19, -7, -2, 2, 5, 9), 0.28),
+        (10.0, 5.4, (-23, -11, -2, 2, 5, 10), 0.28),
+        (15.0, 5.4, (-16, -4, 0, 5, 9, 12), 0.28),
+        (20.0, 4.4, (-21, -9, -2, 3, 7, 10), 0.26),
+        (24.0, 6.2, (-19, -7, -2, 2, 5, 9), 0.29),
+        (29.8, 6.4, (-23, -11, -4, 2, 5, 10), 0.30),
+        (36.0, 6.2, (-16, -4, 0, 5, 9, 12), 0.27),
+        (42.0, 3.0, (-19, -7, -2, 2, 5, 9), 0.23),
     ]
     for t0, dur, notas, amp in acordes:
         freqs = tuple(nota_hz(n) for n in notas)
         _mezclar_colchon(buf_l, buf_r, t0, dur, freqs, amp, sr)
 
-    # Arpegio introductorio suave sobre el desplazamiento de código (0-12 s).
-    arpegio_intro = (-7, -2, 2, 5, 9, 5, 2, -2)
-    for i in range(24):
-        t = 0.35 + i * 0.48
-        if t < 11.8:
-            semi = arpegio_intro[i % len(arpegio_intro)]
-            _mezclar_campana(buf_l, buf_r, t, nota_hz(semi), 0.90, 0.14, -0.35 + 0.70 * ((i % 4) / 3.0), sr)
-
-    # Tensión previa al primer encuentro («build-up» 12,0 - 16,3 s).
-    for i in range(9):
-        t = 12.2 + i * 0.46
-        _mezclar_pulso_grave(buf_l, buf_r, t, 86.0, 48.0, 0.24, 0.11 + 0.022 * i, sr)
-        _mezclar_campana(buf_l, buf_r, t, nota_hz(-2 + i), 0.42, 0.10 + 0.015 * i, 0.0, sr)
+    # Tensión inicial y «build-up» hacia el primer encuentro «on the drop» (0,0 - 4,8 s).
+    for i in range(10):
+        t = 0.30 + i * 0.46
+        _mezclar_pulso_grave(buf_l, buf_r, t, 86.0, 48.0, 0.24, 0.11 + 0.020 * i, sr)
+        _mezclar_campana(
+            buf_l,
+            buf_r,
+            t,
+            nota_hz(-2 + (i % 8)),
+            0.48,
+            0.11 + 0.014 * i,
+            -0.30 + 0.60 * ((i % 4) / 3.0),
+            sr,
+        )
 
     # Los 24 encuentros: cada cruce cae exactamente sobre un pulso y una campana armónica.
     escala_inf = (-2, 0, 2, 5, 7, 9)   # Rama inferior y = x - 1/√2 (k par)
@@ -262,16 +263,23 @@ def generar_musica_cc0(
             sr=sr,
         )
 
-    # Cierre cristalino sobre la fórmula de la brecha (40,0 s) y la tarjeta final (42,0 s).
-    for t_c, semi, pan in ((40.05, 9, -0.25), (40.35, 14, 0.25), (42.05, 5, -0.20), (42.45, 9, 0.20), (42.85, 14, 0.0)):
-        _mezclar_campana(buf_l, buf_r, t_c, nota_hz(semi), 1.65, 0.18, pan, sr)
+    # Cierre cristalino en el veredicto (36-42 s) y tarjeta final vino (42-45 s).
+    for t_c, semi, pan in (
+        (33.90, 14, 0.25),
+        (36.15, 9, -0.25),
+        (38.10, 12, 0.25),
+        (40.10, 14, -0.20),
+        (42.15, 5, -0.20),
+        (42.85, 9, 0.20),
+    ):
+        _mezclar_campana(buf_l, buf_r, t_c, nota_hz(semi), 1.65, 0.17, pan, sr)
 
     # Limitador suave tipo tanh para evitar saturación y envolvente limpia de entrada/salida.
     mezcla = np.stack([buf_l, buf_r], axis=1)
     mezcla = 0.90 * np.tanh(mezcla * 1.55)
 
     fade_in = int(round(0.08 * sr))
-    fade_out = int(round(0.60 * sr))
+    fade_out = int(round(0.80 * sr))
     mezcla[:fade_in] *= np.linspace(0.0, 1.0, fade_in)[:, None]
     mezcla[-fade_out:] *= np.linspace(1.0, 0.0, fade_out)[:, None]
 
