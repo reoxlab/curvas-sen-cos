@@ -3,7 +3,7 @@
 Simulación y visualización matemática en **Python** del par de curvas monótonas
 $y = x - \sin x$ e $y = x - \cos x$, reparametrizadas por longitud de arco para
 mostrar sus **24 encuentros** («met 24») hasta $x \approx 73{,}04$ en formato
-vertical 9:16 (45,0 s, esqueleto maestro de 7 escenas).
+vertical 9:16 (45,0 s, formato de la serie de 7 escenas).
 
 **Simulado con Python**
 
@@ -33,7 +33,7 @@ $y = x$ ni $y = x \pm 1/\sqrt{2}$ en la gráfica.
   **CC0 1.0 Universal** (sin muestras externas ni música con licencia ajena).
 - [`render.py`](render.py): renderizador del vídeo vertical 9:16
   (`video/curvas-sen-cos-9x16-v110.mp4`, 45,0 s, 1080×1920, 30 fps) con
-  esqueleto maestro de 7 escenas, pastilla «Simulado con Python» bajo la
+  formato de la serie de 7 escenas, pastilla «Simulado con Python» bajo la
   cabecera (`y ≈ 136–184`) y tarjeta final vino `#80001E`.
 - [`tests/test_curvas_sen_cos.py`](tests/test_curvas_sen_cos.py): 14 pruebas de
   verificación matemática, velocidad por arco, docstrings en español e
@@ -109,9 +109,9 @@ $y = x$ ni $y = x \pm 1/\sqrt{2}$ en la gráfica.
 ## Reproducción y pruebas
 
 ```bash
-/home/rixuko/venvs/reoxlab-render/bin/python simulacion.py
-MPLCONFIGDIR=/tmp/csc-mpl /home/rixuko/venvs/reoxlab-render/bin/python render.py
-MPLCONFIGDIR=/tmp/csc-mpl /home/rixuko/venvs/reoxlab-render/bin/python -m pytest -v
+python3 simulacion.py
+MPLCONFIGDIR=/tmp/csc-mpl python3 render.py
+MPLCONFIGDIR=/tmp/csc-mpl python3 -m pytest -v
 ```
 
 - **Resultado de pytest**: `14/14` pruebas aprobadas.
